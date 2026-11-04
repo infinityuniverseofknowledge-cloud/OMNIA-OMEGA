@@ -1,0 +1,1 @@
+# OMNIA OMEGA\n\nLocal-first orchestration core for Termux. The tested installer is prepared locally; external execution is intentionally disabled.
