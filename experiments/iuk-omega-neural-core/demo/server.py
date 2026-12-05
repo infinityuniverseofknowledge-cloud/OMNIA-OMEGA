@@ -7,7 +7,6 @@ import os
 import re
 import threading
 import uuid
-import inference as model_inference
 from datetime import datetime, timezone
 from fractions import Fraction
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -160,7 +159,7 @@ def list_snapshots():
             rows.append({"id": x["id"], "label": x.get("label", "snapshot"), "created_at": x["created_at"]})
         except RuntimeError:
             raise
-        except (OSError, KeyError, json.JSONDecodeError):
+        except (OSError, KeyError, TypeError, UnicodeDecodeError, json.JSONDecodeError):
             continue
     return rows
 
@@ -362,14 +361,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_host_ok(): self.send_json(403,{"error":"Host não local recusado."}); return
         path = urlsplit(self.path).path
         if path == "/api/status":
-            inference_status = model_inference.status()
-            training_state = "concluído (artefatos verificados)" if inference_status["trusted"] else "não verificado"
-            self.send_json(200, {"app":"OMEGA Neural Core Demo", "demo_version":"1.1.0",
-                "inference":inference_status,
-                "training":{"state":training_state,"metrics":inference_status["metrics"],
-                            "hashes":inference_status["hashes"],
-                            "note":"Métricas exibidas somente com hashes fixados e verificados."},
-                "memory":{"mode":"recuperação local explícita; distinta de parâmetros aprendidos","schema_version":1}}); return
+            self.send_json(200, {"app":"OMEGA Neural Core Demo", "demo_version":"1.0.1",
+                "inference":{"available":False,"note":"Nenhum modelo integrado nesta demo."},
+                "training":{"state":"não medido", "metrics":None},
+                "memory":{"mode":"recuperação local explícita; distinta de parâmetros aprendidos", "schema_version":1}}); return
         if path == "/api/memory":
             try:
                 state = load_state()
@@ -387,7 +382,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path.startswith("/api/"):
             self.send_json(404,{"error":"Endpoint não encontrado."}); return
-        files={"/":"index.html","/index.html":"index.html","/app.js":"app.js","/styles.css":"styles.css"}
+        files={"/":"index.html","/index.html":"index.html","/app.js":"app.js","/styles.css":"styles.css","/guia.html":"guia.html","/privacidade.html":"privacidade.html"}
         name=files.get(path)
         if not name: self.send_error(404); return
         try: data=(ROOT/name).read_bytes()
@@ -402,13 +397,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/generate":
                 prompt=data.get("prompt"); tokens=data.get("max_new_tokens")
-                if not isinstance(prompt,str) or len(prompt)>model_inference.MAX_PROMPT_CHARS or type(tokens) is not int or not 1<=tokens<=model_inference.MAX_NEW_TOKENS:
-                    raise ValueError(f"Protocolo inválido: prompt até {model_inference.MAX_PROMPT_CHARS} caracteres e max_new_tokens inteiro de 1 a {model_inference.MAX_NEW_TOKENS}.")
-                try:
-                    result = model_inference.generate(prompt,tokens)
-                except model_inference.InferenceUnavailable as e:
-                    self.send_json(503,{"available":False,"error":str(e)}); return
-                self.send_json(200,result); return
+                if not isinstance(prompt,str) or len(prompt)>2000 or type(tokens) is not int or not 1<=tokens<=32:
+                    raise ValueError("Protocolo inválido: prompt até 2000 caracteres e max_new_tokens inteiro de 1 a 32.")
+                self.send_json(503,{"available":False,"error":"Não há modelo integrado nesta demo."}); return
             if path == "/api/memory": result=add_item("memory",data.get("text")); self.send_json(201 if not result["duplicate"] else 200,result); return
             if path == "/api/tasks": result=add_item("tasks",data.get("text"),data.get("status")); self.send_json(201 if not result["duplicate"] else 200,result); return
             if path == "/api/experiments": result=add_item("experiments",data.get("text"),data.get("status"),data.get("result")); self.send_json(201 if not result["duplicate"] else 200,result); return

@@ -145,19 +145,29 @@ class HttpTests(unittest.TestCase):
         self.assertEqual([x["text"] for x in core.load_state()["memory"]], ["nota antes da restauração"])
         self.assertEqual(len(list((core.DATA_DIR / "snapshots").glob("*.json"))), 1)
 
+    def test_snapshot_list_skips_invalid_encoding(self):
+        snap = core.snapshot(core.load_state(), "válido")
+        (core.DATA_DIR / "snapshots" / "broken.json").write_bytes(b"\xff\xfe")
+        status, _, body = self.request("/api/snapshots")
+        self.assertEqual(status, 200)
+        self.assertEqual([x["id"] for x in body["snapshots"]], [snap["id"]])
+
     def test_status_and_static_assets(self):
         status, headers, body = self.request("/api/status")
         self.assertEqual(status, 200)
         self.assertFalse(body["inference"]["available"])
         self.assertNotIn("torch", sys.modules, "default memory/status mode must not import PyTorch")
-        self.assertTrue(body["inference"]["trusted"])
-        self.assertEqual(body["training"]["state"], "concluído (artefatos verificados)")
-        self.assertEqual(body["training"]["metrics"]["trained_tensor_elements"], 64)
-        self.assertEqual(body["training"]["hashes"]["base_sha256"], core.model_inference.EXPECTED_BASE_SHA256)
+        self.assertEqual(body["training"]["state"], "não medido")
+        self.assertIsNone(body["training"]["metrics"])
         self.assertNotIn("Access-Control-Allow-Origin", headers)
         self.assertIn("default-src 'self'", headers["Content-Security-Policy"])
         self.assertEqual(self.request("/")[0], 200)
         self.assertEqual(self.request("/app.js")[0], 200)
+        for path in ("/guia.html", "/privacidade.html"):
+            status, headers, page = self.request(path)
+            self.assertEqual(status, 200)
+            self.assertIn("text/html", headers["Content-Type"])
+            self.assertIn("OMEGA", page if isinstance(page, str) else page.decode())
 
     def test_api_generation_memory_math_and_origin(self):
         status, _, body = self.request("/api/generate", "POST", {"prompt":"olá","max_new_tokens":8})
