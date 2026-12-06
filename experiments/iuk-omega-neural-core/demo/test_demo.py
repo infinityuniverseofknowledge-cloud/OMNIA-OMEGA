@@ -45,6 +45,7 @@ class CoreTests(unittest.TestCase):
 
     def test_safe_arithmetic_and_rejections(self):
         self.assertTrue(core.verify_equation("2*(3+4)=14")["verified"])
+        self.assertTrue(core.verify_equation(" 2*(3+4) = 14 ")["verified"])
         self.assertFalse(core.verify_equation("1/3=0")["verified"])
         for expr in ("__import__('os').system('echo x')=0", "2**13=8192", "1/0=0", "True=1"):
             with self.assertRaises(ValueError, msg=expr):

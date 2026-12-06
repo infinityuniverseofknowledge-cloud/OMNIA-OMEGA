@@ -283,8 +283,8 @@ def verify_equation(expression):
         raise ValueError("Informe uma igualdade curta, como 2*(3+4)=14.")
     if expression.count("=") != 1:
         raise ValueError("Informe exatamente uma igualdade (=).");
-    left, right = expression.split("=", 1)
-    if not left.strip() or not right.strip():
+    left, right = (part.strip() for part in expression.split("=", 1))
+    if not left or not right:
         raise ValueError("Os dois lados da igualdade são obrigatórios.")
     try:
         a = safe_number(ast.parse(left, mode="eval").body, [0])
